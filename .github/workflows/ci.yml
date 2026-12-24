@@ -35,6 +35,8 @@ jobs:
       matrix:
         ruby: [ "3.2", "3.3", "3.4", "4.0" ]
         database: [ sqlite ]
+        # The latest Solid Queue; an entry below naming a version gets a job of its own.
+        solid_queue: [ "" ]
         include:
           - ruby: "4.0"
             database: postgresql

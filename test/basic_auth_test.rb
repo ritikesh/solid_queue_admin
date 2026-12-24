@@ -54,7 +54,7 @@ class BasicAuthTest < SolidQueueAdminTest
 
     post "/jobs/api/jobs/#{job.id}/retry", {}, credentials("admin", "s3cret")
     assert_equal 200, last_response.status
-    assert_equal [ :retry ], actions.map { it[1] }
+    assert_equal [ :retry ], actions.map { |call| call[1] }
 
     post "/jobs/api/jobs/#{failed_job.id}/retry"
     assert_equal 401, last_response.status
