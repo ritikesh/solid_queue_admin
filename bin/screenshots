@@ -1,0 +1,56 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Captures the README screenshots into docs/screenshots with a local headless Chrome, light and dark.
+# Start bin/demo first (it seeds the sample data), then run bin/screenshots. CHROME=/path/to/chrome
+# overrides the browser; BASE_URL overrides http://127.0.0.1:9292/jobs.
+
+require "fileutils"
+require "json"
+require "net/http"
+require "tmpdir"
+
+ROOT = File.expand_path("..", __dir__)
+OUT = File.join(ROOT, "docs/screenshots")
+BASE = ENV.fetch("BASE_URL", "http://127.0.0.1:9292/jobs")
+
+chrome = ENV["CHROME"] || [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"
+].find { |path| File.executable?(path) }
+abort "No Chrome or Chromium found; set CHROME=/path/to/chrome" unless chrome
+
+def first_failed_job_id
+  page = JSON.parse(Net::HTTP.get(URI("#{BASE}/api/jobs/failed?per_page=1&error_class=Net::ReadTimeout")))
+  page = JSON.parse(Net::HTTP.get(URI("#{BASE}/api/jobs/failed?per_page=1"))) if page.fetch("items").empty?
+  page.fetch("items").first&.fetch("id")
+rescue StandardError => error
+  abort "Can't reach #{BASE} (#{error.message}). Start bin/demo first."
+end
+
+job_id = first_failed_job_id
+pages = {
+  "overview" => [ "/", 900 ],
+  "failed-by-error" => [ "/errors", 780 ],
+  "failed-jobs" => [ "/jobs/failed", 1_180 ],
+  "job" => [ "/jobs/#{job_id}", 1_160 ],
+  "queues" => [ "/queues", 620 ],
+  "processes" => [ "/processes", 700 ],
+  "recurring-tasks" => [ "/recurring_tasks", 600 ],
+  "batches" => [ "/batches", 560 ]
+}
+
+FileUtils.mkdir_p(OUT)
+Dir.mktmpdir("solid_queue_admin-chrome") do |profile|
+  pages.each do |name, (path, height)|
+    { "light" => 1, "dark" => 0 }.each do |scheme, value|
+      file = File.join(OUT, "#{name}-#{scheme}.png")
+      system(chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+             "--user-data-dir=#{profile}", "--force-device-scale-factor=1", "--blink-settings=preferredColorScheme=#{value}",
+             "--window-size=1440,#{height}", "--screenshot=#{file}", "#{BASE}#{path}", out: File::NULL, err: File::NULL) ||
+        abort("Chrome failed on #{path}")
+      puts file.delete_prefix("#{ROOT}/")
+    end
+  end
+end

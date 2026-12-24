@@ -1,0 +1,15 @@
+<% if @list.prev_cursor || @list.next_cursor -%>
+<nav class="pagination" aria-label="Pages">
+<% if @list.prev_cursor -%>
+  <a class="btn btn-sm" href="<%= url(@path, @params.merge("after" => @list.prev_cursor)) %>" rel="prev"><%= icon("chevron-left") %>Newer</a>
+  <a class="btn btn-sm btn-ghost" href="<%= url(@path, @params) %>">Newest</a>
+<% else -%>
+  <span class="btn btn-sm is-disabled" aria-disabled="true"><%= icon("chevron-left") %>Newer</span>
+<% end -%>
+<% if @list.next_cursor -%>
+  <a class="btn btn-sm" href="<%= url(@path, @params.merge("before" => @list.next_cursor)) %>" rel="next">Older<%= icon("chevron-right") %></a>
+<% else -%>
+  <span class="btn btn-sm is-disabled" aria-disabled="true">Older<%= icon("chevron-right") %></span>
+<% end -%>
+</nav>
+<% end -%>

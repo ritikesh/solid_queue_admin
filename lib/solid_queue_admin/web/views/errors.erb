@@ -1,0 +1,58 @@
+<% total = @groups.sum(&:count) -%>
+<%= render("_header", title: "Failed jobs", crumbs: [ [ "Jobs", "/" ] ], current: "Failed",
+           subtitle: total.zero? ? "Jobs that fail after their retries are kept here to retry or discard." : "#{pluralize(total, "failed job")} in #{pluralize(@groups.size, "error class", "error classes")}.") %>
+<%= render("_failed_tabs", active: :errors, groups: @groups.size, total: counts.failed, filter: @filter) %>
+<%= render("_filters", path: "/errors", filter: @filter, fields: %i[ class_name queue_name error_message ], times: %i[ enqueued ], queue_names: @queue_names) %>
+
+<section class="card" aria-label="Failed jobs by error class">
+<% if @groups.empty? -%>
+<% if @filter.empty? -%>
+  <%= empty_state("No failed jobs", "Everything that ran has succeeded or is still being retried.", icon: "check") %>
+<% else -%>
+  <%= empty_state("No failed jobs match these filters", "Change or reset the filters to see more.", icon: "filter", action: [ "Reset filters", url("/errors") ]) %>
+<% end -%>
+<% else -%>
+  <div class="table-wrap table-flush table-actions">
+    <table class="groups">
+      <thead>
+        <tr>
+          <th scope="col">Error</th>
+          <th scope="col" class="num">Jobs</th>
+          <th scope="col">Last failed</th>
+<% unless read_only? -%>
+          <th scope="col" class="actions-col"><span class="sr-only">Actions</span></th>
+<% end -%>
+        </tr>
+      </thead>
+      <tbody>
+<% @groups.each do |group| -%>
+<% group_filter = @filter.to_params.merge("error_class" => group.error_class.to_s) -%>
+        <tr>
+          <td class="cell-wide">
+            <a class="error-class" href="<%= url("/jobs/failed", group_filter) %>"><%= group.error_class || "Unknown error" %></a>
+            <span class="sub clamp-2"><%= group.latest_message %></span>
+          </td>
+          <td class="num">
+            <span class="count-strong"><%= number(group.count) %></span>
+            <progress class="share" max="<%= [ total, 1 ].max %>" value="<%= group.count %>" aria-label="<%= (group.count * 100.0 / [ total, 1 ].max).round %>% of failed jobs"></progress>
+          </td>
+          <td class="nowrap"><%= time_tag(group.latest_at) %></td>
+<% unless read_only? -%>
+          <td class="actions-col">
+            <div class="row-actions">
+              <%= render("_confirm", label: "Retry all", icon: "rotate", action: "/jobs/retry",
+                         question: "Retry #{group.count > config.max_bulk ? "the first #{number(config.max_bulk)} of " : ""}#{pluralize(group.count, "job")} that failed with #{group.error_class}?",
+                         confirm: "Retry #{pluralize([ group.count, config.max_bulk ].min, "job")}", fields: group_filter.merge("all" => "1")) %>
+              <%= render("_confirm", label: "Discard all", icon: "trash", danger: true, action: "/jobs/discard",
+                         question: "Discard #{pluralize([ group.count, config.max_bulk ].min, "job")} that failed with #{group.error_class}? They are deleted and won't run again.",
+                         confirm: "Discard #{pluralize([ group.count, config.max_bulk ].min, "job")}", fields: group_filter.merge("all" => "1", "status" => "failed")) %>
+            </div>
+          </td>
+<% end -%>
+        </tr>
+<% end -%>
+      </tbody>
+    </table>
+  </div>
+<% end -%>
+</section>

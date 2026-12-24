@@ -1,0 +1,50 @@
+<% statuses = [ [ nil, "All" ], [ :pending, "Pending" ], [ :enqueued, "Enqueued" ], [ :completed, "Completed" ], [ :failed, "Failed" ] ] -%>
+<%= render("_header", title: "Batches", subtitle: "Groups of jobs enqueued together, with callbacks when they finish.") %>
+<nav class="tabs" aria-label="Batch status">
+<% statuses.each do |value, label| -%>
+  <a class="tab" href="<%= url("/batches", status: value) %>"<%= raw(' aria-current="page"') if @status == value %>><%= label %></a>
+<% end -%>
+</nav>
+<section class="card" aria-label="Batches">
+<% if !@supported -%>
+  <%= empty_state("Batches aren't set up", "This needs a Solid Queue version with batches and its batch migration (bin/rails solid_queue:update, then db:migrate).", icon: "package") %>
+<% elsif @list.empty? -%>
+  <%= empty_state(@status ? "No #{@status} batches" : "No batches yet", "Batches you enqueue with SolidQueue::Batch.enqueue appear here.", icon: "package") %>
+<% else -%>
+  <div class="table-wrap table-flush">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Batch</th>
+          <th scope="col">Status</th>
+          <th scope="col">Progress</th>
+          <th scope="col" class="num">Failed</th>
+          <th scope="col">Created</th>
+          <th scope="col">Finished</th>
+        </tr>
+      </thead>
+      <tbody>
+<% @list.items.each do |batch| -%>
+        <tr>
+          <td class="cell-job">
+            <a class="job-link" href="<%= url("/batches/#{batch.id}") %>"><%= batch.description.presence || "Batch ##{batch.id}" %></a>
+            <span class="sub mono">#<%= batch.id %></span>
+          </td>
+          <td><%= status_badge(batch.status) %></td>
+          <td class="cell-progress">
+            <progress max="100" value="<%= batch.progress %>" aria-label="<%= batch.progress.round %>% done"></progress>
+            <span class="sub"><%= number(batch.total_jobs - batch.pending_jobs) %> of <%= number(batch.total_jobs) %> done</span>
+          </td>
+          <td class="num<%= " tone-danger" if batch.failed_jobs.positive? %>"><%= number(batch.failed_jobs) %></td>
+          <td class="nowrap"><%= time_tag(batch.created_at) %></td>
+          <td class="nowrap"><%= time_tag(batch.finished_at, missing: "Not yet") %></td>
+        </tr>
+<% end -%>
+      </tbody>
+    </table>
+  </div>
+<% end -%>
+</section>
+<% if @supported -%>
+<%= render("_pagination", list: @list, path: "/batches", params: @status ? { "status" => @status.to_s } : {}) %>
+<% end -%>

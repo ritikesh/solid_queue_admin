@@ -1,0 +1,79 @@
+<% status = @status -%>
+<div class="table-wrap table-flush table-scroll">
+  <table class="jobs">
+    <thead>
+      <tr>
+<% if @selectable -%>
+        <th scope="col" class="check-col"><input type="checkbox" data-select-all aria-label="Select every job on this page" hidden></th>
+<% end -%>
+        <th scope="col">Job</th>
+        <th scope="col">Queue</th>
+<% case status
+   when :failed -%>
+        <th scope="col">Error</th>
+        <th scope="col">Failed</th>
+<% when :in_progress -%>
+        <th scope="col">Process</th>
+        <th scope="col">Started</th>
+<% when :blocked -%>
+        <th scope="col">Concurrency key</th>
+        <th scope="col">Blocked until</th>
+<% when :scheduled -%>
+        <th scope="col">Arguments</th>
+        <th scope="col">Runs</th>
+<% when :ready -%>
+        <th scope="col">Arguments</th>
+        <th scope="col">Ready since</th>
+<% when :finished -%>
+        <th scope="col">Arguments</th>
+        <th scope="col">Finished</th>
+<% else -%>
+        <th scope="col">Status</th>
+        <th scope="col">Since</th>
+<% end -%>
+        <th scope="col">Enqueued</th>
+      </tr>
+    </thead>
+    <tbody>
+<% @jobs.each do |job| -%>
+      <tr>
+<% if @selectable -%>
+        <td class="check-col"><input type="checkbox" name="ids[]" value="<%= job.id %>" form="selected-jobs" data-select aria-label="Select job <%= job.id %>"></td>
+<% end -%>
+        <td class="cell-job">
+          <a class="job-link" href="<%= url("/jobs/#{job.id}") %>"><%= job.class_name %></a>
+          <span class="sub mono">#<%= job.id %><% if job.priority.to_i != 0 %> · priority <%= job.priority %><% end %></span>
+        </td>
+        <td><span class="queue-tag"><%= job.queue_name %></span></td>
+<% case status
+   when :failed -%>
+        <td class="cell-wide">
+          <span class="error-class"><%= job.error_class || "Unknown error" %></span>
+          <span class="sub clamp-2"><%= job.error_message %></span>
+        </td>
+        <td class="nowrap"><%= time_tag(job.status_since) %></td>
+<% when :in_progress -%>
+        <td class="nowrap"><% if job.process_id %><a href="<%= url("/jobs/in_progress", process_id: job.process_id) %>" class="mono">#<%= job.process_id %></a><% else %><span class="muted">—</span><% end %></td>
+        <td class="nowrap"><%= time_tag(job.status_since) %></td>
+<% when :blocked -%>
+        <td class="cell-wide"><code class="inline-code"><%= truncate(job.concurrency_key, 60) %></code></td>
+        <td class="nowrap"><%= time_tag(job.blocked_until) %></td>
+<% when :scheduled -%>
+        <td class="cell-wide"><code class="args"><%= arguments_preview(job.arguments) %></code></td>
+        <td class="nowrap"><%= time_tag(job.scheduled_at) %></td>
+<% when :ready -%>
+        <td class="cell-wide"><code class="args"><%= arguments_preview(job.arguments) %></code></td>
+        <td class="nowrap"><%= time_tag(job.status_since) %></td>
+<% when :finished -%>
+        <td class="cell-wide"><code class="args"><%= arguments_preview(job.arguments) %></code></td>
+        <td class="nowrap"><%= time_tag(job.finished_at) %></td>
+<% else -%>
+        <td><%= status_badge(job.status) %></td>
+        <td class="nowrap"><%= time_tag(job.status_since) %></td>
+<% end -%>
+        <td class="nowrap"><%= time_tag(job.enqueued_at) %></td>
+      </tr>
+<% end -%>
+    </tbody>
+  </table>
+</div>

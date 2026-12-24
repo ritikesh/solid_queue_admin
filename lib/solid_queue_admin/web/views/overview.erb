@@ -1,0 +1,97 @@
+<%= render("_header", title: "Overview", subtitle: "Solid Queue at a glance.") %>
+<% tiles = [
+     [ :failed, "Failed", "/errors", "alert", "danger" ],
+     [ :in_progress, "In progress", "/jobs/in_progress", "activity", "info" ],
+     [ :blocked, "Blocked", "/jobs/blocked", "lock", "warn" ],
+     [ :scheduled, "Scheduled", "/jobs/scheduled", "clock", "violet" ],
+     [ :ready, "Ready", "/jobs/ready", "inbox", "teal" ],
+     [ :finished, "Finished", "/jobs/finished", "check", "success" ]
+   ] -%>
+<section class="stats" aria-label="Jobs by status">
+<% tiles.each do |status, label, path, icon_name, tone| -%>
+  <a class="stat stat-<%= tone %><%= " is-zero" if counts[status].zero? %>" href="<%= url(path) %>">
+    <span class="stat-label"><%= icon(icon_name) %><%= label %></span>
+    <span class="stat-value"><%= number(counts[status]) %></span>
+  </a>
+<% end -%>
+</section>
+
+<div class="grid-2">
+  <section class="card" aria-labelledby="overview-errors">
+    <div class="card-header">
+      <h2 id="overview-errors">Failing most</h2>
+      <a class="card-link" href="<%= url("/errors") %>">All errors</a>
+    </div>
+<% if @error_groups.empty? -%>
+    <%= empty_state("No failed jobs", "Jobs that fail after their retries show up here.", icon: "check") %>
+<% else -%>
+    <ul class="rank-list">
+<% @error_groups.each do |group| -%>
+      <li>
+        <a href="<%= url("/jobs/failed", error_class: group.error_class) %>">
+          <span class="rank-main">
+            <span class="error-class"><%= group.error_class || "Unknown error" %></span>
+            <span class="sub"><%= truncate(group.latest_message, 110) %></span>
+          </span>
+          <span class="rank-side">
+            <span class="rank-count"><%= number(group.count) %></span>
+            <span class="sub"><%= time_tag(group.latest_at) %></span>
+          </span>
+        </a>
+      </li>
+<% end -%>
+    </ul>
+<% end -%>
+  </section>
+
+  <section class="card" aria-labelledby="overview-queues">
+    <div class="card-header">
+      <h2 id="overview-queues">Queues</h2>
+      <a class="card-link" href="<%= url("/queues") %>">All queues</a>
+    </div>
+<% if @queues.empty? -%>
+    <%= empty_state("No queues yet", "Queues appear once jobs are enqueued to them.", icon: "layers") %>
+<% else -%>
+    <div class="table-wrap table-flush">
+      <table>
+        <thead><tr><th scope="col">Queue</th><th scope="col" class="num">Ready</th><th scope="col" class="num">Latency</th><th scope="col">State</th></tr></thead>
+        <tbody>
+<% @queues.sort_by { |queue| -queue.size }.first(6).each do |queue| -%>
+          <tr>
+            <td><span class="mono"><%= queue.name %></span></td>
+            <td class="num"><%= number(queue.size) %></td>
+            <td class="num"><%= queue.size.zero? ? "—" : duration(queue.latency) %></td>
+            <td><%= queue.paused? ? raw(%(<span class="badge badge-blocked"><span class="dot" aria-hidden="true"></span>Paused</span>)) : raw(%(<span class="badge badge-finished"><span class="dot" aria-hidden="true"></span>Running</span>)) %></td>
+          </tr>
+<% end -%>
+        </tbody>
+      </table>
+    </div>
+<% end -%>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="overview-processes">
+  <div class="card-header">
+    <h2 id="overview-processes">Processes</h2>
+    <a class="card-link" href="<%= url("/processes") %>">All processes</a>
+  </div>
+<% if @processes.empty? -%>
+  <%= empty_state("No processes running", "Start Solid Queue (bin/jobs) and its supervisor, workers and dispatchers register here.", icon: "server") %>
+<% else -%>
+  <ul class="process-summary">
+<% @processes.group_by(&:kind).sort.each do |kind, processes| -%>
+<% alive = processes.count(&:alive?) -%>
+    <li>
+      <span class="process-kind"><%= kind %></span>
+      <span class="process-counts">
+        <span class="badge badge-finished"><span class="dot" aria-hidden="true"></span><%= number(alive) %> alive</span>
+<% if alive < processes.size -%>
+        <span class="badge badge-failed"><span class="dot" aria-hidden="true"></span><%= number(processes.size - alive) %> not responding</span>
+<% end -%>
+      </span>
+    </li>
+<% end -%>
+  </ul>
+<% end -%>
+</section>

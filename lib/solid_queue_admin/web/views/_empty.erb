@@ -1,0 +1,10 @@
+<div class="empty">
+  <div class="empty-icon"><%= icon(@icon_name) %></div>
+  <p class="empty-title"><%= @title %></p>
+<% if @text -%>
+  <p class="empty-text"><%= @text %></p>
+<% end -%>
+<% if @action -%>
+  <a class="btn" href="<%= @action[1] %>"><%= @action[0] %></a>
+<% end -%>
+</div>

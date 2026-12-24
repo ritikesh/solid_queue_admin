@@ -1,0 +1,42 @@
+name: Release
+
+# Run from the Actions tab on main once the version and its changelog section are merged.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Push the gem to RubyGems.org
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The environment named in the gem's trusted publisher on RubyGems.org; its protection rules
+    # (such as a required reviewer) are set in the repository's settings.
+    environment: release
+    permissions:
+      id-token: write # trusted publishing: RubyGems.org trusts this workflow, no API key is stored
+      contents: write # rake release pushes the version's tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - name: Check the changelog has the version
+        run: |
+          version=$(ruby -Ilib -e 'require "solid_queue_admin/version"; print SolidQueueAdmin::VERSION')
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
+      # Builds the gem, tags vX.Y.Z and pushes both. The first release of the gem goes through a
+      # pending trusted publisher, which needs the owning RubyGems.org account's ID (repository
+      # variable RUBYGEMS_OWNER_ID); later ones don't.
+      - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
+        with:
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }}

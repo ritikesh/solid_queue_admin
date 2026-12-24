@@ -1,0 +1,12 @@
+<details class="confirm" data-confirm>
+  <summary class="btn <%= @size || "btn-sm" %><%= " btn-danger" if @danger %>"><%= icon(@icon) if @icon %><span><%= @label %></span></summary>
+  <div class="confirm-panel">
+    <p><%= @question %></p>
+    <form method="post" action="<%= url(@action) %>">
+      <%= csrf_field %>
+      <%= return_field(@return_to || current_path) %>
+      <%= hidden_fields(@fields || {}) %>
+      <button type="submit" class="btn btn-sm <%= @danger ? "btn-danger-solid" : "btn-primary" %>" data-confirm-submit><%= @confirm %></button>
+    </form>
+  </div>
+</details>

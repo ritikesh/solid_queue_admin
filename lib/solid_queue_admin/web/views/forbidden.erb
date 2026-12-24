@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Access refused</title>
+  <link rel="stylesheet" href="<%= asset_url("app.css") %>">
+</head>
+<body>
+  <main class="standalone">
+    <div class="empty">
+      <div class="empty-icon"><%= icon("lock") %></div>
+      <h1 class="empty-title">Access refused</h1>
+      <p class="empty-text"><%= @message %></p>
+    </div>
+  </main>
+</body>
+</html>

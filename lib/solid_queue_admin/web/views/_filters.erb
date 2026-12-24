@@ -1,0 +1,49 @@
+<% labels = { class_name: "Job class", queue_name: "Queue", error_class: "Error class", error_message: "Error message contains" } -%>
+<% hints = { class_name: "e.g. ReportJob", queue_name: "Any queue", error_class: "e.g. Net::ReadTimeout", error_message: "Any text" } -%>
+<% time_labels = { enqueued: "Enqueued", scheduled: "Scheduled", finished: "Finished" } -%>
+<% times_set = @times.any? { |kind| @filter.public_send(:"#{kind}_from") || @filter.public_send(:"#{kind}_to") } -%>
+<form class="filters" method="get" action="<%= url(@path) %>" role="search" aria-label="Filter">
+<% (@hidden || {}).each do |name, value| -%>
+  <input type="hidden" name="<%= name %>" value="<%= value %>">
+<% end -%>
+  <div class="filter-fields">
+<% @fields.each do |field| -%>
+    <div class="field">
+      <label for="filter-<%= field %>"><%= labels.fetch(field) %></label>
+<% if field == :queue_name -%>
+      <input id="filter-<%= field %>" name="queue_name" value="<%= @filter.queue_name %>" placeholder="<%= hints[field] %>" list="queue-names" autocomplete="off" spellcheck="false">
+      <datalist id="queue-names">
+<% Array(@queue_names).sort.each do |name| -%>
+        <option value="<%= name %>"></option>
+<% end -%>
+      </datalist>
+<% else -%>
+      <input id="filter-<%= field %>" name="<%= field %>" value="<%= @filter.public_send(field) %>" placeholder="<%= hints[field] %>" autocomplete="off" spellcheck="false">
+<% end -%>
+    </div>
+<% end -%>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary"><%= icon("filter") %>Apply</button>
+<% unless @filter.empty? -%>
+      <a class="btn btn-ghost" href="<%= url(@path, @hidden || {}) %>">Reset</a>
+<% end -%>
+    </div>
+  </div>
+<% if @times.any? -%>
+  <details class="more-filters"<%= raw(" open") if times_set %>>
+    <summary>Time range<% if times_set %> <span class="pill pill-accent">set</span><% end %></summary>
+    <div class="filter-fields">
+<% @times.each do |kind| -%>
+<% %w[ from to ].each do |edge| -%>
+<% name = :"#{kind}_#{edge}" -%>
+<% value = @filter.public_send(name) -%>
+      <div class="field">
+        <label for="filter-<%= name %>"><%= time_labels.fetch(kind) %> <%= edge == "from" ? "from" : "until" %> <span class="muted">(UTC)</span></label>
+        <input id="filter-<%= name %>" type="datetime-local" step="1" name="<%= name %>" value="<%= value&.utc&.strftime("%Y-%m-%dT%H:%M:%S") %>">
+      </div>
+<% end -%>
+<% end -%>
+    </div>
+  </details>
+<% end -%>
+</form>

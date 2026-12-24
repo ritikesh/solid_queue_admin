@@ -1,0 +1,275 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Serves the dashboard with sample data at http://127.0.0.1:9292/jobs (PORT to change the port).
+# The data lives in tmp/demo.sqlite3 and is rebuilt on every start. Not shipped with the gem.
+
+require "bundler/setup"
+require "fileutils"
+
+ROOT = File.expand_path("..", __dir__)
+FileUtils.mkdir_p(File.join(ROOT, "tmp"))
+database = File.join(ROOT, "tmp/demo.sqlite3")
+FileUtils.rm_f(Dir["#{database}*"])
+
+ENV["RAILS_ENV"] ||= "development"
+ENV["DATABASE_URL"] = "sqlite3:#{database}"
+
+require "logger"
+require "rails"
+require "active_record/railtie"
+require "active_job/railtie"
+require "solid_queue"
+
+class DemoApp < Rails::Application
+  config.root = ROOT
+  config.eager_load = false
+  config.logger = Logger.new(nil)
+  config.active_job.queue_adapter = :solid_queue
+  config.secret_key_base = "demo" * 16
+end
+DemoApp.initialize!
+ActiveJob::Base.logger = Logger.new(nil)
+SolidQueue.logger = Logger.new(nil)
+ActiveRecord::Migration.verbose = false
+load File.join(Gem.loaded_specs.fetch("solid_queue").full_gem_path, "lib/generators/solid_queue/install/templates/db/queue_schema.rb")
+
+require "solid_queue_admin"
+require "solid_queue_admin/app"
+require "puma"
+require "puma/configuration"
+require "puma/launcher"
+require "rack/session"
+
+# --- sample job classes ---
+
+class ImportCsvJob < ActiveJob::Base
+  queue_as :imports
+  def perform(*); end
+end
+
+class InvoiceMailerJob < ActiveJob::Base
+  queue_as :mailers
+  def perform(*); end
+end
+
+class WebhookDeliveryJob < ActiveJob::Base
+  queue_as :webhooks
+  def perform(*); end
+end
+
+class ThumbnailJob < ActiveJob::Base
+  queue_as :default
+  def perform(*); end
+end
+
+class SyncInventoryJob < ActiveJob::Base
+  queue_as :default
+  limits_concurrency to: 1, key: ->(store_id, *) { "inventory/#{store_id}" }, duration: 15.minutes
+  def perform(*); end
+end
+
+class ReportJob < ActiveJob::Base
+  queue_as :low
+  def perform(*); end
+end
+
+class CleanupJob < ActiveJob::Base
+  queue_as :low
+  def perform(*); end
+end
+
+# --- sample data ---
+
+module Demo
+  module_function
+
+  RANDOM = Random.new(42)
+  NOW = Time.current
+
+  def ago(seconds) = NOW - seconds
+
+  def enqueue(job_class, *args, wait: nil, at: nil)
+    job = job_class.new(*args)
+    job = job.set(wait: wait) if wait
+    job.enqueue
+    record = SolidQueue::Job.find(job.provider_job_id)
+    if at
+      record.update_columns(created_at: at, updated_at: at)
+      record.update_columns(scheduled_at: at) unless wait
+      record.ready_execution&.update_columns(created_at: at)
+      record.blocked_execution&.update_columns(created_at: at)
+    end
+    record
+  end
+
+  def backtrace(frame)
+    [
+      frame,
+      "app/models/concerns/retryable_request.rb:18:in `with_retries'",
+      "app/jobs/application_job.rb:12:in `block in <class:ApplicationJob>'",
+      "/usr/local/bundle/gems/activesupport-8.1.1/lib/active_support/callbacks.rb:121:in `block in run_callbacks'",
+      "/usr/local/bundle/gems/activejob-8.1.1/lib/active_job/execution.rb:68:in `block in _perform_job'",
+      "/usr/local/bundle/gems/activesupport-8.1.1/lib/active_support/callbacks.rb:130:in `run_callbacks'",
+      "/usr/local/bundle/gems/activejob-8.1.1/lib/active_job/execution.rb:67:in `_perform_job'",
+      "/usr/local/bundle/gems/activejob-8.1.1/lib/active_job/instrumentation.rb:32:in `_perform_job'",
+      "/usr/local/bundle/gems/activejob-8.1.1/lib/active_job/execution.rb:51:in `perform_now'",
+      "/usr/local/bundle/gems/activejob-8.1.1/lib/active_job/instrumentation.rb:26:in `block in perform_now'",
+      "/usr/local/bundle/gems/activesupport-8.1.1/lib/active_support/notifications.rb:212:in `instrument'",
+      "/usr/local/bundle/gems/activejob-8.1.1/lib/active_job/execution.rb:29:in `execute'",
+      "/usr/local/bundle/gems/solid_queue-1.7.2/app/models/solid_queue/claimed_execution.rb:87:in `execute'",
+      "/usr/local/bundle/gems/solid_queue-1.7.2/app/models/solid_queue/claimed_execution.rb:51:in `perform'",
+      "/usr/local/bundle/gems/solid_queue-1.7.2/lib/solid_queue/pool.rb:23:in `block (2 levels) in post'",
+      "<internal:kernel>:187:in `loop'"
+    ]
+  end
+
+  def fail_job(job, exception_class, message, frame, at:)
+    job.ready_execution&.destroy!
+    job.update_columns(arguments: job.arguments.merge("executions" => 5, "exception_executions" => { "[#{exception_class}]" => 4 }))
+    SolidQueue::FailedExecution.create!(job_id: job.id, error: { exception_class: exception_class, message: message, backtrace: backtrace(frame) })
+                               .update_columns(created_at: at)
+  end
+
+  def seed
+    supervisor = SolidQueue::Process.create!(kind: "Supervisor", name: "supervisor-4f2a1c", pid: 4120, hostname: "jobs-1.internal",
+                                             last_heartbeat_at: ago(12), metadata: {})
+    worker_a = SolidQueue::Process.create!(kind: "Worker", name: "worker-8b31e0", pid: 4127, hostname: "jobs-1.internal", supervisor_id: supervisor.id,
+                                           last_heartbeat_at: ago(9), metadata: { queues: "default,mailers,webhooks", polling_interval: 0.1, thread_pool_size: 5 })
+    worker_b = SolidQueue::Process.create!(kind: "Worker", name: "worker-c90d77", pid: 4131, hostname: "jobs-1.internal", supervisor_id: supervisor.id,
+                                           last_heartbeat_at: ago(21), metadata: { queues: "imports,low", polling_interval: 1, thread_pool_size: 3 })
+    SolidQueue::Process.create!(kind: "Dispatcher", name: "dispatcher-1d5e93", pid: 4129, hostname: "jobs-1.internal", supervisor_id: supervisor.id,
+                                last_heartbeat_at: ago(14), metadata: { polling_interval: 1, batch_size: 500, concurrency_maintenance_interval: 600 })
+    SolidQueue::Process.create!(kind: "Scheduler", name: "scheduler-77ab02", pid: 4133, hostname: "jobs-1.internal", supervisor_id: supervisor.id,
+                                last_heartbeat_at: ago(30), metadata: { recurring_schedule: %w[ nightly_report hourly_cleanup inventory_sync weekly_digest ] })
+    SolidQueue::Process.create!(kind: "Worker", name: "worker-02e4bb", pid: 3874, hostname: "jobs-2.internal",
+                                last_heartbeat_at: ago(23 * 60), metadata: { queues: "*", polling_interval: 0.1, thread_pool_size: 5 })
+
+    # Finished jobs
+    60.times do |i|
+      job_class = [ InvoiceMailerJob, ThumbnailJob, WebhookDeliveryJob, ImportCsvJob ][i % 4]
+      at = ago(300 + i * 610)
+      job = enqueue(job_class, 1_000 + i, at: at)
+      job.ready_execution.destroy!
+      job.update_columns(finished_at: at + RANDOM.rand(1..40))
+    end
+
+    # Failed jobs, in a few error classes
+    failures = [
+      [ WebhookDeliveryJob, "Net::ReadTimeout", "Net::ReadTimeout with #<TCPSocket:(closed)>", "app/jobs/webhook_delivery_job.rb:14:in `perform'", 14,
+        ->(i) { [ "https://hooks.example.com/orders/#{9_000 + i}", { "event" => "order.paid", "attempt" => 5 } ] } ],
+      [ ImportCsvJob, "CSV::MalformedCSVError", "Unclosed quoted field in line 1842.", "app/jobs/import_csv_job.rb:27:in `block in perform'", 6,
+        ->(i) { [ 4_800 + i, "imports/2026-12/customers-#{i}.csv" ] } ],
+      [ InvoiceMailerJob, "ActiveRecord::RecordNotFound", "Couldn't find Invoice with 'id'=88213", "app/jobs/invoice_mailer_job.rb:6:in `perform'", 4,
+        ->(i) { [ 88_200 + i ] } ],
+      [ ThumbnailJob, "Errno::ENOSPC", "No space left on device @ rb_sysopen - /tmp/thumbs/2f9c.webp", "app/jobs/thumbnail_job.rb:19:in `perform'", 2,
+        ->(i) { [ "uploads/#{i}/photo.heic", { "width" => 640 } ] } ],
+      [ ReportJob, "PG::QueryCanceled", "ERROR:  canceling statement due to statement timeout", "app/jobs/report_job.rb:41:in `perform'", 1,
+        ->(_) { [ "monthly", { "month" => "2026-11" } ] } ]
+    ]
+    failures.each do |job_class, error, message, frame, count, args|
+      count.times do |i|
+        at = ago(90 + RANDOM.rand(60..7_200))
+        fail_job(enqueue(job_class, *args.call(i), at: at - 120), error, message, frame, at: at)
+      end
+    end
+
+    # In progress
+    [ [ ThumbnailJob, "uploads/7781/cover.png" ], [ InvoiceMailerJob, 88_310 ], [ WebhookDeliveryJob, "https://hooks.example.com/stock" ] ].each_with_index do |(job_class, arg), i|
+      job = enqueue(job_class, arg, at: ago(40 + i * 7))
+      job.ready_execution.destroy!
+      SolidQueue::ClaimedExecution.create!(job_id: job.id, process_id: i.even? ? worker_a.id : worker_b.id).update_columns(created_at: ago(5 + i * 3))
+    end
+    big = enqueue(ImportCsvJob, 4_903, "imports/2026-12/orders.csv", at: ago(400))
+    big.ready_execution.destroy!
+    SolidQueue::ClaimedExecution.create!(job_id: big.id, process_id: worker_b.id).update_columns(created_at: ago(380))
+
+    # Blocked by a concurrency limit
+    4.times { |i| enqueue(SyncInventoryJob, 12, "batch-#{i}", at: ago(200 - i * 30)) }
+    2.times { |i| enqueue(SyncInventoryJob, 31, "batch-#{i}", at: ago(150 - i * 20)) }
+
+    # Scheduled
+    [ [ ReportJob, "weekly", 2.hours ], [ InvoiceMailerJob, 88_400, 15.minutes ], [ CleanupJob, "sessions", 6.hours ],
+      [ WebhookDeliveryJob, "https://hooks.example.com/retry/77", 4.minutes ], [ ImportCsvJob, 4_950, 1.day ] ].each do |job_class, arg, wait|
+      enqueue(job_class, arg, wait: wait, at: ago(600))
+    end
+
+    # Ready, waiting for workers
+    12.times { |i| enqueue(ImportCsvJob, 5_000 + i, "imports/2026-12/batch-#{i}.csv", at: ago(540 - i * 20)) }
+    5.times { |i| enqueue(InvoiceMailerJob, 88_500 + i, at: ago(25 - i * 3)) }
+    3.times { |i| enqueue(ReportJob, "daily", { "day" => "2026-12-#{20 + i}" }, at: ago(3_600 + i * 600)) }
+    SolidQueue::Queue.find_by_name("low").pause
+
+    # Recurring tasks
+    tasks = [
+      { key: "nightly_report", class_name: "ReportJob", arguments: [ "daily" ], schedule: "every day at 2am", queue_name: "low", description: "Daily revenue report" },
+      { key: "hourly_cleanup", class_name: "CleanupJob", arguments: [ "sessions" ], schedule: "every hour", queue_name: "low", description: "Drops expired sessions" },
+      { key: "inventory_sync", class_name: "SyncInventoryJob", arguments: [ 12 ], schedule: "*/15 * * * *", queue_name: "default" },
+      { key: "weekly_digest", class_name: nil, command: "DigestMailer.weekly.deliver_later", schedule: "every monday at 8am", description: "Weekly email digest" }
+    ]
+    tasks.each_with_index do |attributes, i|
+      task = SolidQueue::RecurringTask.create!(**attributes, static: true)
+      next if i == 3
+
+      run_at = ago(600 + i * 900).change(sec: 0)
+      job = enqueue(attributes[:class_name].constantize, *attributes[:arguments], at: run_at)
+      job.ready_execution&.destroy!
+      job.blocked_execution&.destroy!
+      job.update_columns(finished_at: run_at + 3)
+      SolidQueue::RecurringExecution.create!(job_id: job.id, task_key: task.key, run_at: run_at)
+    end
+
+    seed_batches
+  end
+
+  def seed_batches
+    return unless SolidQueueAdmin.batches_supported?
+
+    invoices = SolidQueue::Batch.enqueue(description: "December invoices") do
+      8.times { |i| InvoiceMailerJob.perform_later(90_000 + i) }
+    end
+    thumbnails = SolidQueue::Batch.enqueue(description: "Thumbnail backfill") do
+      5.times { |i| ThumbnailJob.perform_later("uploads/backfill/#{i}.jpg") }
+    end
+    SolidQueue::Batch.enqueue(description: "Nightly exports")
+
+    run = lambda do |job, failure = nil|
+      job.ready_execution&.destroy!
+      failure ? job.failed_with(failure) : job.finished!
+    end
+    invoices.jobs.order(:id).first(6).each { |job| run.call(job) }
+    smtp = Errno::ECONNRESET.new("SSL_connect to smtp.example.com:587")
+    smtp.set_backtrace(backtrace("app/jobs/invoice_mailer_job.rb:9:in `perform'"))
+    run.call(invoices.jobs.order(:id).last, smtp)
+    thumbnails.jobs.each { |job| run.call(job) }
+  rescue StandardError => error
+    warn "Skipping batches: #{error.class}: #{error.message}"
+  end
+end
+
+Demo.seed
+
+SolidQueueAdmin.configure do |config|
+  config.authorize = ->(_request) { true }
+  config.on_action = ->(_request, action, details) { warn "[solid_queue_admin] #{action} #{details.inspect}" }
+end
+
+port = Integer(ENV.fetch("PORT", "9292"))
+app = Rack::Builder.new do
+  use Rack::Session::Cookie, secret: "demo" * 16, same_site: :lax
+  map("/jobs") { run SolidQueueAdmin::App }
+  run ->(_env) { [ 302, { "location" => "/jobs" }, [] ] }
+end
+
+puts "solid_queue_admin demo on http://127.0.0.1:#{port}/jobs"
+$stdout.flush
+config = Puma::Configuration.new do |c|
+  c.bind "tcp://127.0.0.1:#{port}"
+  c.threads 1, 1
+  c.workers 0
+  c.environment "development"
+  c.log_requests false
+  c.quiet
+  c.app app
+end
+Puma::Launcher.new(config, log_writer: Puma::LogWriter.null).run

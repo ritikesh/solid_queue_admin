@@ -1,0 +1,23 @@
+<details class="confirm" data-confirm>
+  <summary class="btn btn-sm btn-danger"><%= icon("trash") %><span>Clear finished…</span></summary>
+  <div class="confirm-panel">
+    <form method="post" action="<%= url("/finished/clear") %>">
+      <%= csrf_field %>
+      <%= return_field %>
+<% if @class_name -%>
+      <input type="hidden" name="class_name" value="<%= @class_name %>">
+<% end -%>
+      <p>Delete finished <%= @class_name ? raw("<span class=\"mono\">#{h(@class_name)}</span>") : "" %> jobs that finished more than</p>
+      <div class="field">
+        <label for="clear-older-than" class="sr-only">Finished more than</label>
+        <select id="clear-older-than" name="older_than">
+          <option value="3600">1 hour ago</option>
+          <option value="86400" selected>1 day ago</option>
+          <option value="604800">7 days ago</option>
+          <option value="2592000">30 days ago</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-sm btn-danger-solid">Clear finished jobs</button>
+    </form>
+  </div>
+</details>

@@ -1,0 +1,4 @@
+<%= render("_header", title: @code == 404 ? "Not found" : "Something went wrong") %>
+<div class="card">
+  <%= empty_state(@code == 404 ? "Nothing here" : "That didn't work", @message, icon: "alert", action: [ "Go to the overview", url("/") ]) %>
+</div>

@@ -1,0 +1,58 @@
+<% alive = @processes.count(&:alive?) -%>
+<% by_id = @processes.index_by(&:id) -%>
+<%= render("_header", title: "Processes",
+           subtitle: @processes.empty? ? "Solid Queue's supervisor, workers, dispatchers and schedulers register here." : "#{pluralize(alive, "process", "processes")} alive#{", #{number(@processes.size - alive)} not responding" if alive < @processes.size}. A process is alive while its heartbeat is newer than #{duration(SolidQueue.process_alive_threshold.to_i, short: false)}.") %>
+<section class="card" aria-label="Processes">
+<% if @processes.empty? -%>
+  <%= empty_state("No processes running", "Start Solid Queue (bin/jobs, or the Puma plugin) and its processes appear here.", icon: "server") %>
+<% else -%>
+  <div class="table-wrap table-flush">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Process</th>
+          <th scope="col">Host</th>
+          <th scope="col">Supervisor</th>
+          <th scope="col">Heartbeat</th>
+          <th scope="col" class="num">Claimed</th>
+          <th scope="col">Configuration</th>
+        </tr>
+      </thead>
+      <tbody>
+<% @processes.each do |process| -%>
+        <tr>
+          <td class="cell-job">
+            <span class="kind kind-<%= process.kind.to_s.downcase %>"><%= process.kind %></span>
+            <span class="sub mono break"><%= process.name %></span>
+          </td>
+          <td class="nowrap"><span class="mono"><%= process.hostname || "—" %></span><span class="sub">pid <%= process.pid %></span></td>
+          <td class="nowrap"><% if (supervisor = by_id[process.supervisor_id]) %><span class="mono"><%= truncate(supervisor.name, 28) %></span><% else %><span class="muted">—</span><% end %></td>
+          <td class="nowrap">
+<% if process.alive? -%>
+            <span class="badge badge-finished"><span class="dot" aria-hidden="true"></span>Alive</span>
+<% else -%>
+            <span class="badge badge-failed"><span class="dot" aria-hidden="true"></span>Not responding</span>
+<% end -%>
+            <span class="sub"><%= time_tag(process.last_heartbeat_at) %></span>
+          </td>
+          <td class="num">
+<% if process.claimed_count.positive? -%>
+            <a class="count-strong" href="<%= url("/jobs/in_progress", process_id: process.id) %>"><%= number(process.claimed_count) %><span class="sr-only"> jobs claimed by <%= process.name %></span></a>
+<% else -%>
+            <span class="muted">0</span>
+<% end -%>
+          </td>
+          <td class="cell-wide">
+            <span class="meta-list">
+<% process.metadata.first(6).each do |key, value| -%>
+              <span class="meta"><span class="meta-key"><%= key.to_s.tr("_", " ") %></span> <%= value.is_a?(Array) ? value.join(", ") : value %></span>
+<% end -%>
+            </span>
+          </td>
+        </tr>
+<% end -%>
+      </tbody>
+    </table>
+  </div>
+<% end -%>
+</section>

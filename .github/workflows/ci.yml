@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: RuboCop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - run: bundle exec rubocop
+
+  test:
+    name: Ruby ${{ matrix.ruby }}, ${{ matrix.database }}${{ matrix.solid_queue && format(', Solid Queue {0}', matrix.solid_queue) || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: [ "3.2", "3.3", "3.4", "4.0" ]
+        database: [ sqlite ]
+        include:
+          - ruby: "4.0"
+            database: postgresql
+            database_url: postgres://postgres:postgres@localhost:5432/solid_queue_admin_test
+          - ruby: "4.0"
+            database: mysql
+            database_url: trilogy://root:root@127.0.0.1:3306/solid_queue_admin_test?ssl=false
+          # The oldest Solid Queue the gemspec allows.
+          - ruby: "3.2"
+            database: sqlite
+            solid_queue: "~> 1.1.0"
+
+    # A service with no image isn't started, so each job runs only the database it tests.
+    services:
+      postgres:
+        image: ${{ matrix.database == 'postgresql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: solid_queue_admin_test
+        ports: [ "5432:5432" ]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      mysql:
+        image: ${{ matrix.database == 'mysql' && 'mysql:8.4' || '' }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solid_queue_admin_test
+        ports: [ "3306:3306" ]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 20
+
+    # Read by the Gemfile as well as the tests, so they're set before Bundler resolves.
+    env:
+      DATABASE_URL: ${{ matrix.database_url }}
+      SOLID_QUEUE_VERSION: ${{ matrix.solid_queue }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - run: bundle exec rake test

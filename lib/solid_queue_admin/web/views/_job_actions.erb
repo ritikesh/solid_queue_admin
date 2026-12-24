@@ -1,0 +1,13 @@
+<% unless read_only? -%>
+<% if @job.status == :failed -%>
+<form method="post" action="<%= url("/jobs/#{@job.id}/retry") %>" class="inline-form">
+  <%= csrf_field %>
+  <%= return_field("/jobs/#{@job.id}") %>
+  <button type="submit" class="btn btn-primary"><%= icon("rotate") %>Retry</button>
+</form>
+<% end -%>
+<% if discardable?(@job.status) -%>
+<%= render("_confirm", label: "Discard", icon: "trash", danger: true, action: "/jobs/#{@job.id}/discard", return_to: @list_path, size: "",
+           question: "Discard this job? It is deleted and won't run.", confirm: "Discard job") %>
+<% end -%>
+<% end -%>

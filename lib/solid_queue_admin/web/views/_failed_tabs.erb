@@ -1,0 +1,4 @@
+<nav class="tabs" aria-label="Failed jobs views">
+  <a class="tab" href="<%= url("/errors", @filter.to_params.except("error_class")) %>"<%= raw(' aria-current="page"') if @active == :errors %>>By error class<% if @groups %> <span class="tab-count"><%= number(@groups) %></span><% end %></a>
+  <a class="tab" href="<%= url("/jobs/failed", @filter.to_params) %>"<%= raw(' aria-current="page"') if @active == :jobs %>>All failed jobs <span class="tab-count"><%= number(@total) %></span></a>
+</nav>

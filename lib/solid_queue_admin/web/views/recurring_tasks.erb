@@ -1,0 +1,59 @@
+<%= render("_header", title: "Recurring tasks",
+           subtitle: @tasks.empty? ? "Tasks from config/recurring.yml, and ones scheduled at runtime, appear here." : "#{pluralize(@tasks.size, "task")}. Schedules without a zone run in #{schedule_zone}.") %>
+<section class="card" aria-label="Recurring tasks">
+<% if @tasks.empty? -%>
+  <%= empty_state("No recurring tasks", "Add tasks to config/recurring.yml and start the scheduler.", icon: "repeat") %>
+<% else -%>
+  <div class="table-wrap table-flush">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Task</th>
+          <th scope="col">Runs</th>
+          <th scope="col">Schedule</th>
+          <th scope="col">Last enqueued</th>
+          <th scope="col">Next run</th>
+<% unless read_only? -%>
+          <th scope="col" class="actions-col"><span class="sr-only">Actions</span></th>
+<% end -%>
+        </tr>
+      </thead>
+      <tbody>
+<% @tasks.each do |task| -%>
+        <tr>
+          <td class="cell-job">
+            <span class="task-key mono"><%= task.key %></span>
+<% if task.description.present? -%>
+            <span class="sub"><%= task.description %></span>
+<% end -%>
+<% unless task.static -%>
+            <span class="pill">Dynamic</span>
+<% end -%>
+          </td>
+          <td class="cell-wide">
+<% if task.class_name.present? -%>
+            <span class="job-link"><%= task.class_name %></span>
+            <span class="sub"><code class="args"><%= arguments_preview(task.arguments, 60) %></code><% if task.queue_name %> · <span class="queue-tag"><%= task.queue_name %></span><% end %></span>
+<% else -%>
+            <code class="inline-code"><%= truncate(task.command, 80) %></code>
+<% end -%>
+          </td>
+          <td><code class="inline-code"><%= task.schedule %></code></td>
+          <td class="nowrap"><%= time_tag(task.last_enqueued_at, missing: "Never") %></td>
+          <td class="nowrap"><%= time_tag(task.next_time) %></td>
+<% unless read_only? -%>
+          <td class="actions-col">
+            <form method="post" action="<%= url("/recurring_tasks/#{ERB::Util.url_encode(task.key)}/run") %>" class="inline-form">
+              <%= csrf_field %>
+              <%= return_field %>
+              <button type="submit" class="btn btn-sm"><%= icon("play") %>Run now<span class="sr-only"> <%= task.key %></span></button>
+            </form>
+          </td>
+<% end -%>
+        </tr>
+<% end -%>
+      </tbody>
+    </table>
+  </div>
+<% end -%>
+</section>

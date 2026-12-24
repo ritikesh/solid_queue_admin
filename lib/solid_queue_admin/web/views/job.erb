@@ -1,0 +1,111 @@
+<% job = @detail.job -%>
+<% list_path = job.status == :failed ? "/errors" : "/jobs/#{job.status}" -%>
+<%= render("_header", title: job.class_name, badge: status_badge(job.status),
+           crumbs: [ [ "Jobs", "/" ], [ job.status ? status_label(job.status) : "Jobs", job.status ? list_path : "/" ] ], current: "##{job.id}",
+           subtitle: "Job ##{job.id} in the #{job.queue_name} queue, enqueued #{relative_time(job.enqueued_at)}.",
+           actions: render("_job_actions", job: job, list_path: job.status ? "/jobs/#{job.status}" : "/")) %>
+
+<div class="detail-grid">
+  <div class="detail-main">
+<% if (error = @detail.error) -%>
+<% lines = error.backtrace -%>
+    <section class="card card-danger" aria-labelledby="job-error">
+      <div class="card-header">
+        <h2 id="job-error"><%= icon("alert") %>Error</h2>
+      </div>
+      <div class="card-body">
+        <p class="error-title mono"><%= error.exception_class || "Unknown error" %></p>
+        <div class="code-block">
+          <pre class="code code-message" id="error-message"><%= error.message %></pre>
+          <%= copy_button("error-message", label: "Copy the message") %>
+        </div>
+<% if lines.any? -%>
+        <h3 class="subheading">Backtrace <span class="muted">(<%= pluralize(lines.size, "line") %>)</span></h3>
+        <div class="code-block">
+          <pre class="code backtrace" id="backtrace"><% lines.first(12).each do |line| %><span class="<%= framework_frame?(line) ? "frame frame-lib" : "frame" %>"><%= line %></span>
+<% end %></pre>
+          <%= copy_button("backtrace-full", label: "Copy the backtrace") %>
+        </div>
+<% if lines.size > 12 -%>
+        <details class="backtrace-more">
+          <summary>Show <%= pluralize(lines.size - 12, "more line") %></summary>
+          <pre class="code backtrace"><% lines.drop(12).each do |line| %><span class="<%= framework_frame?(line) ? "frame frame-lib" : "frame" %>"><%= line %></span>
+<% end %></pre>
+        </details>
+<% end -%>
+        <pre class="sr-only" id="backtrace-full" aria-hidden="true"><%= lines.join("\n") %></pre>
+<% end -%>
+      </div>
+    </section>
+<% end -%>
+
+    <section class="card" aria-labelledby="job-arguments">
+      <div class="card-header">
+        <h2 id="job-arguments">Arguments</h2>
+      </div>
+      <div class="card-body">
+        <div class="code-block">
+          <pre class="code" id="arguments"><%= json(readable_arguments(job.arguments)) %></pre>
+          <%= copy_button("arguments", label: "Copy the arguments") %>
+        </div>
+        <details class="serialized">
+          <summary>Serialized job</summary>
+          <div class="code-block">
+            <pre class="code" id="serialized"><%= json(@detail.serialized) %></pre>
+            <%= copy_button("serialized", label: "Copy the serialized job") %>
+          </div>
+        </details>
+      </div>
+    </section>
+
+<% if @detail.attempts.any? -%>
+    <section class="card" aria-labelledby="job-attempts">
+      <div class="card-header">
+        <h2 id="job-attempts">Attempts</h2>
+        <span class="muted">Every Solid Queue job for Active Job <span class="mono"><%= truncate(job.active_job_id, 13) %></span></span>
+      </div>
+      <%= render("_job_table", jobs: @detail.attempts, status: nil, selectable: false) %>
+    </section>
+<% end -%>
+  </div>
+
+  <aside class="detail-side">
+    <section class="card" aria-labelledby="job-details">
+      <div class="card-header"><h2 id="job-details">Details</h2></div>
+      <dl class="props">
+        <div><dt>Status</dt><dd><%= status_badge(job.status) %></dd></div>
+        <div><dt>Queue</dt><dd><a class="queue-tag" href="<%= url("/jobs/#{job.status || "ready"}", queue_name: job.queue_name) %>"><%= job.queue_name %></a></dd></div>
+        <div><dt>Priority</dt><dd><%= job.priority %></dd></div>
+        <div><dt>Job id</dt><dd class="copyable"><span class="mono" id="job-id"><%= job.id %></span><%= copy_button("job-id", label: "Copy the job id") %></dd></div>
+        <div><dt>Active Job id</dt><dd class="copyable"><span class="mono break" id="active-job-id"><%= job.active_job_id %></span><%= copy_button("active-job-id", label: "Copy the Active Job id") %></dd></div>
+        <div><dt>Enqueued</dt><dd><%= time_tag(job.enqueued_at) %></dd></div>
+<% if job.scheduled_at && job.enqueued_at && (job.scheduled_at - job.enqueued_at).abs > 1 -%>
+        <div><dt>Scheduled for</dt><dd><%= time_tag(job.scheduled_at) %></dd></div>
+<% end -%>
+<% if job.status_since && job.status != :finished -%>
+        <div><dt><%= status_label(job.status) %> since</dt><dd><%= time_tag(job.status_since) %></dd></div>
+<% end -%>
+        <div><dt>Finished</dt><dd><%= time_tag(job.finished_at, missing: "Not yet") %></dd></div>
+        <div><dt>Executions</dt><dd><%= @detail.executions || "—" %></dd></div>
+<% if @detail.exception_executions.any? -%>
+        <div><dt>Retried for</dt><dd><% @detail.exception_executions.each do |key, count| %><span class="mono block"><%= key.to_s.delete_prefix("[").delete_suffix("]") %> × <%= count %></span><% end %></dd></div>
+<% end -%>
+<% if job.concurrency_key -%>
+        <div><dt>Concurrency key</dt><dd><span class="mono break"><%= job.concurrency_key %></span></dd></div>
+<% end -%>
+<% if job.blocked_until -%>
+        <div><dt>Blocked until</dt><dd><%= time_tag(job.blocked_until) %></dd></div>
+<% end -%>
+<% if (process = @detail.process) -%>
+        <div><dt>Process</dt><dd><span class="mono"><%= process.name %></span><span class="sub"><%= process.hostname %> · pid <%= process.pid %></span></dd></div>
+<% end -%>
+<% if @detail.recurring_task_key -%>
+        <div><dt>Recurring task</dt><dd><a class="mono" href="<%= url("/recurring_tasks") %>"><%= @detail.recurring_task_key %></a></dd></div>
+<% end -%>
+<% if job.batch_id -%>
+        <div><dt>Batch</dt><dd><a class="mono" href="<%= url("/batches/#{job.batch_id}") %>">#<%= job.batch_id %></a></dd></div>
+<% end -%>
+      </dl>
+    </section>
+  </aside>
+</div>

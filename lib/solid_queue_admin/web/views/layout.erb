@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+<% if csrf_token -%>
+  <meta name="csrf-token" content="<%= csrf_token %>">
+<% end -%>
+  <title><%= @title %> · <%= config.title %></title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z'/%3E%3Cpath d='m4 7.5 8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="<%= asset_url("app.css") %>">
+  <script src="<%= asset_url("app.js") %>" defer></script>
+</head>
+<body data-refresh-interval="<%= config.refresh_interval %>">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <a class="brand-link" href="<%= url("/") %>"><%= icon("logo") %><span><%= config.title %></span></a>
+<% if read_only? -%>
+        <span class="pill" title="Actions are turned off">Read-only</span>
+<% end -%>
+      </div>
+      <nav class="nav" aria-label="Dashboard">
+        <div class="nav-group">
+          <%= nav_link("Overview", "/", icon: "home", active: @section == :overview) %>
+        </div>
+        <div class="nav-group" role="group" aria-labelledby="nav-jobs">
+          <h2 class="nav-heading" id="nav-jobs">Jobs</h2>
+          <%= nav_link("Failed", "/errors", icon: "alert", active: @section == :failed, count: counts.failed, tone: "danger") %>
+          <%= nav_link("In progress", "/jobs/in_progress", icon: "activity", active: @section == :in_progress, count: counts.in_progress, tone: "info") %>
+          <%= nav_link("Blocked", "/jobs/blocked", icon: "lock", active: @section == :blocked, count: counts.blocked, tone: "warn") %>
+          <%= nav_link("Scheduled", "/jobs/scheduled", icon: "clock", active: @section == :scheduled, count: counts.scheduled) %>
+          <%= nav_link("Ready", "/jobs/ready", icon: "inbox", active: @section == :ready, count: counts.ready) %>
+          <%= nav_link("Finished", "/jobs/finished", icon: "check", active: @section == :finished, count: counts.finished) %>
+        </div>
+        <div class="nav-group" role="group" aria-labelledby="nav-system">
+          <h2 class="nav-heading" id="nav-system">System</h2>
+          <%= nav_link("Queues", "/queues", icon: "layers", active: @section == :queues) %>
+          <%= nav_link("Processes", "/processes", icon: "server", active: @section == :processes) %>
+          <%= nav_link("Recurring tasks", "/recurring_tasks", icon: "repeat", active: @section == :recurring_tasks) %>
+          <%= nav_link("Batches", "/batches", icon: "package", active: @section == :batches) %>
+        </div>
+      </nav>
+      <p class="sidebar-foot">solid_queue_admin <%= SolidQueueAdmin::VERSION %><br>Solid Queue <%= SolidQueue::VERSION %></p>
+    </aside>
+    <main id="main" class="main" tabindex="-1">
+      <%== @content %>
+    </main>
+  </div>
+</body>
+</html>

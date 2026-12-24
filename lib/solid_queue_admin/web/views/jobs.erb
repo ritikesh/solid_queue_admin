@@ -1,0 +1,74 @@
+<% path = "/jobs/#{@status}" -%>
+<% filter_params = @filter.to_params -%>
+<% discardable = discardable?(@status) -%>
+<% actionable = !read_only? && (@status == :failed || discardable) -%>
+<% total = counts[@status] -%>
+<% fields = { failed: %i[ class_name queue_name error_class error_message ] }.fetch(@status, %i[ class_name queue_name ]) -%>
+<% times = { scheduled: %i[ scheduled enqueued ], finished: %i[ finished enqueued ] }.fetch(@status, %i[ enqueued ]) -%>
+<% descriptions = {
+     failed: "Jobs that raised after their retries ran out.",
+     in_progress: "Jobs a worker has claimed and is running now.",
+     blocked: "Jobs waiting for a concurrency limit to free up.",
+     scheduled: "Jobs set to run at a later time.",
+     ready: "Jobs waiting for a worker to pick them up.",
+     finished: "Jobs that ran successfully and are kept until they are cleared."
+   } -%>
+<%= render("_header", title: section_title(@status), crumbs: [ [ "Jobs", "/" ] ], current: status_label(@status),
+           subtitle: "#{pluralize(total, "job")}. #{descriptions.fetch(@status)}") %>
+<% if @status == :failed -%>
+<%= render("_failed_tabs", active: :jobs, groups: nil, total: total, filter: @filter) %>
+<% end -%>
+<%= render("_filters", path: path, filter: @filter, fields: fields, times: times, queue_names: @queue_names,
+           hidden: @filter.process_id ? { "process_id" => @filter.process_id } : {}) %>
+<% if @filter.process_id -%>
+<p class="chip-row">
+  <span class="chip">Claimed by process #<%= @filter.process_id %>
+    <a class="chip-remove" href="<%= url(path, filter_params.except("process_id")) %>"><%= icon("x") %><span class="sr-only">Remove the process filter</span></a>
+  </span>
+</p>
+<% end -%>
+
+<section class="card" aria-label="<%= section_title(@status) %>">
+<% if actionable || (@status == :finished && !read_only? && SolidQueueAdmin.clear_finished_supported?) -%>
+  <div class="toolbar">
+<% if actionable -%>
+    <form id="selected-jobs" method="post" action="<%= url(@status == :failed ? "/jobs/retry" : "/jobs/discard") %>" class="toolbar-group" data-selection>
+      <%= csrf_field %>
+      <%= return_field %>
+      <input type="hidden" name="status" value="<%= @status %>">
+      <span class="selection-count" data-selection-count aria-live="polite">Select jobs to act on them</span>
+<% if @status == :failed -%>
+      <button type="submit" class="btn btn-sm" formaction="<%= url("/jobs/retry") %>" data-needs-selection><%= icon("rotate") %>Retry selected</button>
+<% end -%>
+      <button type="submit" class="btn btn-sm btn-danger" formaction="<%= url("/jobs/discard") %>" data-needs-selection><%= icon("trash") %>Discard selected</button>
+    </form>
+<% end -%>
+    <div class="toolbar-group toolbar-end">
+<% if actionable && !@list.empty? -%>
+<% scope = @filter.empty? ? "all #{status_label(@status).downcase} jobs" : "#{status_label(@status).downcase} jobs matching these filters" -%>
+<% if @status == :failed -%>
+      <%= render("_confirm", label: "Retry all…", icon: "rotate", action: "/jobs/retry",
+                 question: "Retry #{scope}? At most #{number(config.max_bulk)} are retried at once.",
+                 confirm: "Retry all matching", fields: filter_params.merge("all" => "1")) %>
+<% end -%>
+      <%= render("_confirm", label: "Discard all…", icon: "trash", danger: true, action: "/jobs/discard",
+                 question: "Discard #{scope}? They are deleted and won't run. At most #{number(config.max_bulk)} are discarded at once.",
+                 confirm: "Discard all matching", fields: filter_params.merge("all" => "1", "status" => @status.to_s)) %>
+<% end -%>
+<% if @status == :finished && !read_only? && SolidQueueAdmin.clear_finished_supported? -%>
+      <%= render("_clear_finished", class_name: @filter.class_name) %>
+<% end -%>
+    </div>
+  </div>
+<% end -%>
+<% if @list.empty? -%>
+<% if @filter.empty? && @list.prev_cursor.nil? -%>
+  <%= empty_state("No #{status_label(@status).downcase} jobs", descriptions.fetch(@status), icon: { failed: "check", finished: "check" }.fetch(@status, "inbox")) %>
+<% else -%>
+  <%= empty_state("No #{status_label(@status).downcase} jobs match", "Change or reset the filters to see more.", icon: "filter", action: [ "Reset filters", url(path) ]) %>
+<% end -%>
+<% else -%>
+  <%= render("_job_table", jobs: @list.items, status: @status, selectable: actionable) %>
+<% end -%>
+</section>
+<%= render("_pagination", list: @list, path: path, params: filter_params) %>

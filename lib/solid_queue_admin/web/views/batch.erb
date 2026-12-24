@@ -1,0 +1,42 @@
+<% batch = @detail.batch -%>
+<%= render("_header", title: batch.description.presence || "Batch ##{batch.id}", badge: status_badge(batch.status),
+           crumbs: [ [ "Batches", "/batches" ] ], current: "##{batch.id}",
+           subtitle: "#{number(batch.total_jobs - batch.pending_jobs)} of #{pluralize(batch.total_jobs, "job")} done#{", #{number(batch.failed_jobs)} failed" if batch.failed_jobs.positive?}.") %>
+<div class="detail-grid">
+  <div class="detail-main">
+    <section class="card" aria-labelledby="batch-jobs">
+      <div class="card-header"><h2 id="batch-jobs">Jobs</h2></div>
+<% if @detail.jobs.empty? -%>
+      <%= empty_state("No jobs left", "Finished jobs that were cleared no longer appear here.", icon: "inbox") %>
+<% else -%>
+      <%= render("_job_table", jobs: @detail.jobs.items, status: nil, selectable: false) %>
+<% end -%>
+    </section>
+    <%= render("_pagination", list: @detail.jobs, path: "/batches/#{batch.id}", params: {}) %>
+  </div>
+  <aside class="detail-side">
+    <section class="card" aria-labelledby="batch-details">
+      <div class="card-header"><h2 id="batch-details">Details</h2></div>
+      <div class="card-body">
+        <progress class="progress-lg" max="100" value="<%= batch.progress %>" aria-label="<%= batch.progress.round %>% done"></progress>
+      </div>
+      <dl class="props">
+        <div><dt>Status</dt><dd><%= status_badge(batch.status) %></dd></div>
+        <div><dt>Total</dt><dd><%= number(batch.total_jobs) %></dd></div>
+        <div><dt>Pending</dt><dd><%= number(batch.pending_jobs) %></dd></div>
+        <div><dt>Completed</dt><dd><%= number(batch.completed_jobs) %></dd></div>
+        <div><dt>Failed</dt><dd><%= number(batch.failed_jobs) %></dd></div>
+        <div><dt>Batch id</dt><dd><span class="mono break"><%= batch.active_job_batch_id %></span></dd></div>
+        <div><dt>Created</dt><dd><%= time_tag(batch.created_at) %></dd></div>
+        <div><dt>Enqueued</dt><dd><%= time_tag(batch.enqueued_at, missing: "Not yet") %></dd></div>
+        <div><dt>Finished</dt><dd><%= time_tag(batch.finished_at, missing: "Not yet") %></dd></div>
+      </dl>
+<% if batch.metadata.any? -%>
+      <div class="card-body">
+        <h3 class="subheading">Metadata</h3>
+        <pre class="code"><%= json(batch.metadata) %></pre>
+      </div>
+<% end -%>
+    </section>
+  </aside>
+</div>
